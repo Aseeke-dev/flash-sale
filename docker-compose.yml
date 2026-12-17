@@ -1,0 +1,75 @@
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    cpuset: "0-2"
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    depends_on:
+      - app
+
+  app:
+    build: .
+    cpuset: "0-2"
+    environment:
+      PORT: 3000
+      WORKER_COUNT: 3
+      DATABASE_URL: postgresql://flash:flashpass@postgres:5432/flashsale?connection_limit=25
+      REDIS_URL: redis://redis:6379
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  worker:
+    build: .
+    command: npm run worker
+    cpuset: "0-2"
+    environment:
+      DATABASE_URL: postgresql://flash:flashpass@postgres:5432/flashsale?connection_limit=10
+      REDIS_URL: redis://redis:6379
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  postgres:
+    image: postgres:16-alpine
+    cpuset: "0-2"
+    command: postgres -c max_connections=200 -c shared_buffers=256MB
+    environment:
+      POSTGRES_USER: flash
+      POSTGRES_PASSWORD: flashpass
+      POSTGRES_DB: flashsale
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flash -d flashsale"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    cpuset: "0-2"
+    command: redis-server --maxclients 20000 --save "" --appendonly no
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535

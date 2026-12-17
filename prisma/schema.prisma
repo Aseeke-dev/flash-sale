@@ -1,0 +1,29 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Item {
+  id        Int      @id @default(autoincrement())
+  name      String
+  priceCents Int
+  stock     Int
+  updatedAt DateTime @updatedAt
+  orders    Order[]
+}
+
+model Order {
+  id          String   @id @default(uuid())
+  itemId      Int
+  quantity    Int      @default(1)
+  status      String   @default("PENDING")
+  receiptHash String?
+  createdAt   DateTime @default(now())
+  item        Item     @relation(fields: [itemId], references: [id])
+
+  @@index([itemId])
+}
